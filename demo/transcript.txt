@@ -1,0 +1,89 @@
+# fraggate demo - real CLI output
+# (init -> scan vulnerable fixture -> scan real host -> config-scan -> playbook -> check)
+
+$ fraggate init demo-gate
+fraggate init: created
+  demo-gate/fraggate.json
+  demo-gate/fraggate.config.json
+Edit fraggate.json to set your gate policy, then run: fraggate scan
+
+$ cd demo-gate
+
+$ fraggate scan --from ../examples/vulnerable-host
+fraggate 0.1.0 - CVE-2026-139281 - target: ../examples/vulnerable-host
+
+Conditions (all three must be live for the bypass):
+  C1 kernel    VULNERABLE   6.6.100 - kernel 6.6.100 is below the fixed 6.6.163 for branch 6.6
+  C2 ipv6      ON           IPv6 enabled with 2 non-loopback address(es), including 1 global-scope address(es) reachable from the network
+  C3 firewall  TRUSTING     2 rule(s) accept traffic on conntrack state (established/related)
+               evidence: ct state established,related accept
+               evidence: ct state established,related accept
+
+Verdict: EXPOSED
+  - kernel is vulnerable, IPv6 is on and in use, and the firewall trusts conntrack state: all three conditions for the bypass are live
+
+No confirmed exploitation in public sources as of 2026-12-04.
+Run `fraggate playbook` for first-hour stopgap steps.
+exit: 1
+
+$ fraggate scan
+fraggate 0.1.0 - CVE-2026-139281 - target: live host
+
+Conditions (all three must be live for the bypass):
+  C1 kernel    VULNERABLE   7.0.0-44-generic - kernel 7.0.0 is inside the affected range 2.6.15 through 7.3.5 and branch 7.0 has no published fixed release; check the vendor advisory
+  C2 ipv6      ON           IPv6 enabled with 2 non-loopback address(es), including 1 global-scope address(es) reachable from the network
+  C3 firewall  UNKNOWN      cannot read nftables or iptables rules (no ruleset output available)
+
+Verdict: AT-RISK
+  - firewall: ruleset could not be read
+  - two of the three bypass conditions are live and the third could not be read; treat the host as exposed until it is checked
+
+No confirmed exploitation in public sources as of 2026-12-04.
+Run `fraggate playbook` for first-hour stopgap steps.
+exit: 1
+
+$ fraggate config-scan ../examples/vulnerable-host/nft.txt --kernel 6.6.100 --ipv6 on
+fraggate config-scan - ../examples/vulnerable-host/nft.txt
+  firewall: trusting - 2 rule(s) accept traffic on conntrack state (established/related)
+  evidence: ct state established,related accept
+  evidence: ct state established,related accept
+  kernel: vulnerable - kernel 6.6.100 is below the fixed 6.6.163 for branch 6.6
+  ipv6: on - IPv6 enabled with 1 non-loopback address(es), including 1 global-scope address(es) reachable from the network
+Verdict: EXPOSED
+  - kernel is vulnerable, IPv6 is on and in use, and the firewall trusts conntrack state: all three conditions for the bypass are live
+exit: 1
+
+$ fraggate playbook --distro debian
+fraggate playbook - CVE-2026-139281 - first-hour stopgap
+
+No confirmed exploitation in public sources as of 2026-12-04.
+Distro status (debian bookworm (12)): vulnerable, no fixed package published. Debian Security Tracker lists bookworm vulnerable as of 2026-12-03.
+
+1. Stop the remote vector now: disable IPv6 if you do not need it
+  Red Hat mitigation (access.redhat.com/security/cve/cve-2026-139281): disabling IPv6 removes the attack vector. Only apply this on systems that do not require IPv6.
+  $ sysctl -w net.ipv6.conf.all.disable_ipv6=1
+  $ sysctl -w net.ipv6.conf.default.disable_ipv6=1
+  $ printf 'net.ipv6.conf.all.disable_ipv6=1\nnet.ipv6.conf.default.disable_ipv6=1\n' | sudo tee /etc/sysctl.d/99-disable-ipv6.conf
+  $ sysctl -p /etc/sysctl.d/99-disable-ipv6.conf
+
+2. If IPv6 must stay on: drop inbound IPv6 fragments at the edge
+  Fragments are the trigger: the bug only fires on reassembled IPv6 fragments with long extension-header chains. Dropping inbound fragments at a border firewall closes the window for hosts behind it. Example from the public noisgate write-up (2026-12-03); adapt the chain name to your ruleset and review before applying.
+  $ ip6tables -A INPUT -m frag --fragfirst -j DROP
+
+3. Upgrade the kernel to a fixed release, then reboot
+  Use your distribution package, not a hand-built kernel. A reboot is required for the fix to take effect (Red Hat advisory).
+  $ Debian 12/13: no fixed package published as of 2026-12-04; watch the Debian Security Tracker and install the DSA when it lands (sid/forky already fixed at 7.3.6-1).
+  $ Ubuntu: tracker lists packages as needing evaluation (Medium priority, 2026-12-03); monitor ubuntu.com/security/CVE-2026-139281 and install the USN when it lands.
+  $ RHEL 8: install the RHSA-2026:107608 kernel (4.18.0-553.193.1.el8_10) and reboot.
+  $ Upstream fixed releases: 5.10.275, 5.15.226, 6.1.193, 6.6.163, 6.12.119, 6.18.65, 7.3.6, 7.4-rc1.
+
+4. Verify the fix with fraggate
+  Re-run the scan after the reboot. The verdict must move to SAFE with reason 'kernel is at or above the fixed release'.
+  $ fraggate scan
+  $ fraggate check
+
+$ fraggate check --from ../examples/vulnerable-host
+fraggate 0.1.0 - CVE-2026-139281 - verdict: EXPOSED
+  - kernel is vulnerable, IPv6 is on and in use, and the firewall trusts conntrack state: all three conditions for the bypass are live
+GATE FAIL: verdict EXPOSED is in failOn [EXPOSED, AT-RISK]
+exit: 1

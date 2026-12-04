@@ -1,0 +1,1 @@
+{"expectedVerdict":"SAFE","label":"SYNTHETIC","note":"Same host shape as vulnerable-host, but kernel 6.12.119 is the first fixed release of branch 6.12 (verified 2026-12-04). Expected verdict SAFE: the kernel fix removes the bug even though IPv6 is on and the firewall trusts conntrack.","provenance":"synthetic, built 2026-12-04 for fraggate 0.1.0 e2e/demo; no real host data"}

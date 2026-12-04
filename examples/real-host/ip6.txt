@@ -1,0 +1,8 @@
+1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 state UNKNOWN qlen 1000
+    inet6 ::1/128 scope host noprefixroute 
+       valid_lft forever preferred_lft forever
+2: host0@if3: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 state UP qlen 1000
+    inet6 fd8b:4f84:7d32:99::2/64 scope global 
+       valid_lft forever preferred_lft forever
+    inet6 fe80::70dc:7cff:fe34:2ffd/64 scope link 
+       valid_lft forever preferred_lft forever
